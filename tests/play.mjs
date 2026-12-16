@@ -83,6 +83,21 @@ try {
     game.look(35, 21)
     ok(view.yaw > 0 && view.pitch < -0.18, 'mouse orbit')
     jump(-14, 186, 12, -0.045)
+    run(2)
+    const radar = document.querySelector('#hud > canvas').getContext('2d')
+    const pixels = radar.getImageData(0, 0, 300, 300).data
+    const hasColor = (r, g, b) =>
+      pixels.some((v, i) => i % 4 === 0 && v === r && pixels[i + 1] === g && pixels[i + 2] === b)
+    ok(hasColor(255, 69, 93) && hasColor(255, 82, 105), 'enemy and patrol markers on opening minimap')
+    for (const x of [-800, 0, 800]) {
+      jump(x, 0, 50)
+      run(2)
+      ok(
+        bots.filter((b) => b.slot >= 0 && b.zone.h === 0 && b.pos.distanceTo(p) < 20).length >= 2,
+        'street patrol near x=' + x,
+      )
+    }
+    jump(-14, 186, 12, -0.045)
     key('KeyQ', 130)
     ok(hero.ground && p.y === 179, 'opening grapple to combat roof')
     jump(-14, 186, 12, -0.045)

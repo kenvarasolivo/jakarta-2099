@@ -54,7 +54,7 @@ class Bot {
     this.home.set(
       b.x + (b === arena ? [11, -4, 4][j] : Math.min(3, b.w * 0.25) * (j - 1)),
       b.h + (this.type === 3 ? 2.36 : 0),
-      b.z + (b === arena ? [10, 1, 6][j] : 0),
+      b.z + (b === arena ? [10, 1, 6][j] : b.h === 0 ? (j - 0.5) * 12 : 0),
     )
     this.pos.copy(this.home)
     this.root.visible = true
@@ -65,6 +65,7 @@ class Bot {
   }
 }
 export const bots: Bot[] = []
+export const radarPatrols: Block[] = []
 const dead = new Map<number, number>()
 const shots = Array.from({ length: 18 }, () => {
   const root = mesh(scene, projectile, -0xff4626, 0, 0, 0)
@@ -80,20 +81,37 @@ let scan = 0,
   heavy = false,
   impactPending = false
 export function resetCombat() {
+  radarPatrols.length = 0
   for (const b of bots) b.hide()
   for (const s of shots) s.root.visible = false
   scan = stop = queued = 0
   locked = undefined
 }
 function populate() {
-  const places = patrols
-    .filter((b) => Math.abs(p.y - b.h) < 57 && Math.hypot(p.x - b.x, p.z - b.z) < 73)
-    .sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))
-    .slice(0, 3)
-  for (const b of bots) if (b.slot >= 0 && !places.includes(b.zone)) b.hide()
-  for (const b of places)
-    for (let j = 0; j < (b === arena ? 3 : 2); j++) {
-      const slot = patrols.indexOf(b) * 3 + j
+  const nearby: { zone: Block; first: number; count: number; distance: number }[] = []
+  patrols.forEach((zone, i) => {
+    const distance = Math.hypot(p.x - zone.x, p.z - zone.z)
+    if (distance > 250) return
+    const first = i * 3,
+      count = zone === arena ? 3 : 2
+    for (let j = 0; j < count; j++) {
+      if ((dead.get(first + j) ?? 0) > clock.value) continue
+      nearby.push({ zone, first, count, distance })
+      break
+    }
+  })
+  const range = (a: (typeof nearby)[number]) => Math.hypot(a.distance, p.y - a.zone.h)
+  nearby.sort((a, b) => range(a) - range(b))
+  const places = nearby.filter((a) => a.distance < 110 && Math.abs(p.y - a.zone.h) < 65).slice(0, 3)
+  radarPatrols.length = 0
+  for (const a of nearby) {
+    if (!places.includes(a)) radarPatrols.push(a.zone)
+    if (radarPatrols.length + places.length >= 6) break
+  }
+  for (const b of bots) if (b.slot >= 0 && !places.some((a) => a.zone === b.zone)) b.hide()
+  for (const { zone: b, first, count } of places)
+    for (let j = 0; j < count; j++) {
+      const slot = first + j
       if ((dead.get(slot) ?? 0) > clock.value || bots.some((a) => a.slot === slot)) continue
       const type = b === arena ? j + 1 : 1 + ((slot + Math.floor(b.x)) % 3)
       const idx = type < 1 ? type + 3 : type

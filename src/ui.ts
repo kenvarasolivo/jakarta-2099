@@ -1,7 +1,7 @@
 import { camera, clock, canvas, V, TAU } from './math'
 import { hero, p, view, target, hook, area, cooldowns } from './player'
 import { car, available, cars } from './vehicles'
-import { bots, locked } from './combat'
+import { bots, locked, radarPatrols } from './combat'
 import { settings, resize } from './render'
 import { cast, district, names } from './world'
 export const el = (id: string) => document.getElementById(id)!
@@ -157,6 +157,34 @@ function project(a: HTMLElement, q: V) {
   a.style.left = (pos.x * 0.5 + 0.5) * 100 + '%'
   a.style.top = (0.5 - pos.y * 0.5) * 100 + '%'
 }
+function enemyMarker(x: number, z: number, height: number, active: boolean) {
+  const dx = x - p.x,
+    dz = z - p.z
+  const distance = Math.hypot(dx, dz)
+  // Keep contacts clear of the player arrow and inside the circular bezel.
+  const radius = Math.max(23, Math.min(135, distance))
+  const angle = Math.atan2(dz, dx) - view.yaw
+  const c = map
+  c.save()
+  c.translate(150 + radius * Math.cos(angle), 150 + radius * Math.sin(angle))
+  c.beginPath()
+  if (Math.abs(height - p.y) > 5) {
+    const sign = height > p.y ? -1 : 1
+    c.moveTo(0, sign * 8)
+    c.lineTo(8, -sign * 6)
+    c.lineTo(-8, -sign * 6)
+    c.closePath()
+  } else c.arc(0, 0, 6, 0, TAU)
+  c.lineWidth = 6
+  c.strokeStyle = '#220d20'
+  c.stroke()
+  c.fillStyle = active ? '#ff455d' : '#220d20'
+  c.fill()
+  c.lineWidth = 3
+  c.strokeStyle = active ? '#ff929e' : '#ff5269'
+  c.stroke()
+  c.restore()
+}
 function radar() {
   const c = map
   c.fillStyle = '#06162b'
@@ -172,16 +200,11 @@ function radar() {
       c.strokeStyle = '#4b7093'
       c.strokeRect(b.min.x, b.min.z, b.w, b.d)
     }
-  for (const b of bots)
-    if (b.slot >= 0) {
-      c.fillStyle = '#ff455d'
-      c.beginPath()
-      c.arc(b.pos.x, b.pos.z, 5, 0, TAU)
-      c.fill()
-    }
   c.fillStyle = '#ffc65b'
   if (p.y < 23) for (const a of cars) if (a.parked && a !== car) c.fillRect(a.pos.x - 3, a.pos.z - 4, 6, 8)
   c.restore()
+  for (const zone of radarPatrols) enemyMarker(zone.x, zone.z, zone.h, false)
+  for (const b of bots) if (b.slot >= 0) enemyMarker(b.pos.x, b.pos.z, b.pos.y, true)
   c.fillStyle = '#65fff4'
   c.beginPath()
   c.moveTo(150, 133)

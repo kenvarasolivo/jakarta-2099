@@ -273,7 +273,7 @@ function tower(x: number, z: number, w: number, d: number, h: number, hero = fal
       detail(X + s * 0.55, 3.1, z, 1.6, 0.21, d * 0.8, trim)
     }
   }
-  if (!hero && w > 22 && d > 21 && id % 7 === 0) patrols.push(b)
+  if (!hero && !mega && w > 22 && d > 21 && id % 2 === 0) patrols.push(b)
   return b
 }
 export function buildCity() {
@@ -366,7 +366,7 @@ export function buildCity() {
         sign(X + 4.4, 6.8, Z + 17, 7, 1.73, 28 + Math.floor(random() * 4))
         detail(X + 8, 3.5, Z + 17, 0.2, 7, 0.2, steel)
       }
-      if ((i * 3 + j) % 5 === 0) patrols.push(new Block(X - 5, cz, 7, 53, 0))
+      patrols.push(new Block(X + 8, cz, 4, 53, 0))
     }
   // Bright pushcarts, striped awnings and lanterns at the curb
   for (let x = -900; x <= 900; x += 100)

@@ -10,6 +10,8 @@ Alternatively run `npm install`, then `npm run dev`, and open the printed URL. T
 
 **First jump** — Click **Enter City**. Press **Q** without moving the camera to reach the sentries on the opposite helipad. For a longer flight, hold the right mouse button from the starting ledge. Release as you rise, then double jump or pull to the next roof. A red coupe is parked below the starting roof's right corner. Falls are safe.
 
+**Finding enemies** — Follow hollow red markers on the minimap to nearby patrols. Filled markers track individual enemies. Triangles point up or down for enemies above or below you. Circles mean you're near the same height. Markers at the rim show the direction of more distant patrols.
+
 ## Controls
 
 | Input | Action |
