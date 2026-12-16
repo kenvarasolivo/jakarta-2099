@@ -1,0 +1,231 @@
+#panel {
+  display: grid;
+  place-items: center;
+  background: #020919b8;
+  backdrop-filter: blur(8px);
+  overflow: auto;
+  padding: 3vh 2vw;
+}
+article {
+  width: max-content;
+  max-width: 96vw;
+  padding: 2vh 0;
+}
+h2,
+#speed,
+#region {
+  font: italic 800 clamp(40px, 7vh, 84px)/1 var(--title);
+  text-transform: uppercase;
+  margin: 0 0 0.45em;
+}
+h2:after {
+  content: '';
+  display: block;
+  width: 60px;
+  height: 4px;
+  background: var(--accent);
+  margin-top: 11px;
+}
+#actions {
+  display: grid;
+  min-width: 315px;
+  margin-top: 3vh;
+}
+#actions button {
+  font-size: clamp(14px, 2vh, 20px);
+}
+.columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3vw;
+}
+h3 {
+  color: var(--ice);
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  font-size: 15px;
+}
+label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid #ffffff20;
+  padding: 0.77vh 0;
+  font-size: clamp(13px, 1.6vh, 17px);
+}
+.settings label {
+  min-width: min(440px, 90vw);
+  padding: 1.3vh 0;
+}
+output {
+  margin-left: auto;
+  color: var(--ice);
+}
+input {
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+}
+kbd {
+  font: inherit;
+  color: var(--ice);
+}
+#hud {
+  pointer-events: none;
+  letter-spacing: 0.075em;
+  font-size: 12px;
+  text-shadow: 0 1px 5px #000;
+}
+#hud > div,
+#hud > canvas,
+#markers div {
+  position: absolute;
+}
+#hud > canvas {
+  width: clamp(100px, 17vh, 192px);
+  bottom: 6%;
+  right: 3%;
+  opacity: 0.87;
+  border: 1px solid #84dfff99;
+  border-radius: 50%;
+}
+#alt {
+  bottom: 2.6%;
+  right: 3%;
+  font-size: 11px;
+}
+#health {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  left: 3%;
+  top: 4%;
+}
+#health b {
+  color: var(--accent);
+  font: 900 24px Arial;
+}
+#health div {
+  background: #0b1528b8;
+  width: clamp(125px, 14vw, 280px);
+  height: 8px;
+  transform: skew(-22deg);
+}
+#hp {
+  display: block;
+  height: 100%;
+  background: repeating-linear-gradient(90deg, #ff435b 0 9%, transparent 9% 10%);
+}
+#region {
+  left: 50%;
+  transform: translateX(-50%);
+  top: 7%;
+  font-size: clamp(22px, 3.3vh, 39px);
+  transition: opacity 1s;
+  letter-spacing: 0.07em;
+}
+#skills {
+  display: flex;
+  gap: 9px;
+  bottom: 5%;
+  left: 3%;
+}
+#skills div,
+#guide,
+#notice:not(:empty) {
+  background: #031226c9;
+  padding: 8px 11px;
+}
+#skills div {
+  position: relative;
+  font-size: 11px;
+}
+#skills kbd {
+  font-size: 14px;
+  margin-right: 8px;
+}
+#skills u {
+  position: absolute;
+  height: 2px;
+  background: var(--ice);
+  bottom: 0;
+  left: 0;
+}
+.charging span {
+  opacity: 0.5;
+}
+#guide,
+#notice {
+  bottom: 13%;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+#guide {
+  bottom: 15%;
+  font-size: 12px;
+}
+#guide b,
+#notice {
+  color: var(--ice);
+}
+#speed {
+  bottom: 1%;
+  left: 3%;
+}
+#aim,
+#anchor {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 0 3px #010817;
+}
+#anchor {
+  background: transparent;
+  width: 19px;
+  height: 19px;
+  border: 2px solid var(--ice);
+  box-shadow: 0 0 8px #15ffffaa;
+  transform: translate(-50%, -50%) rotate(45deg);
+  border-radius: 1px;
+}
+#markers {
+  inset: 0;
+}
+#markers div {
+  transform: translate(-50%, -50%);
+  width: 47px;
+  height: 4px;
+  background: linear-gradient(90deg, #ff324c var(--life), #010c1c var(--life));
+  outline: 1px solid #0006;
+}
+#markers div:after {
+  content: '▼';
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  transform: translateX(-50%);
+  color: var(--accent);
+}
+#markers .danger:after {
+  content: '!';
+  font-size: 26px;
+  color: #ffbe47;
+}
+#markers .stunned:after {
+  content: 'EMP';
+  color: var(--ice);
+}
+#markers .locked:after {
+  content: '◇';
+  color: white;
+  font-size: 23px;
+}
