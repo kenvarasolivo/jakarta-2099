@@ -1,23 +1,27 @@
 import './style.css'
+import { cityMap } from './atlas'
+import { createApartment } from './apartment'
 import './hud.css'
 import { trails, sampleBlade } from './trails'
 import { camera, clock, V, clamp } from './math'
-import { buildCity, arena, landmark, start, roofs, patrols, spawn, nearby } from './world'
+import { apartment, buildCity, arena, landmark, start, roofs, patrols, spawn, nearby } from './world'
 import { cull } from './materials'
 import { hero, p, v, view, actor, wheel, movePlayer, teleport, pose, hook, aim, target } from './player'
-import { vehicles, traffic, car, leave, cars, skid, doorPose } from './vehicles'
+import { deploy, vehicles, traffic, car, leave, cars, skid, doorPose } from './vehicles'
 import { bots, combat, resetCombat, damage, stopped } from './combat'
 import { effects, line } from './fx'
 import { audio, ambience } from './audio'
 import { render, settings, renderer } from './render'
-import { el, menu, show, panel, hud, toggle, display, dismiss } from './ui'
+import { atLift, el, menu, show, panel, hud, toggle, display, dismiss } from './ui'
 import { follow, menuView, fly, look, photo } from './camera'
 import { keys, press, clear as clearInput, taps } from './input'
 buildCity()
-type Mode = 'menu' | 'game' | 'pause' | 'photo' | 'popup'
+type Mode = 'menu' | 'game' | 'pause' | 'photo' | 'popup' | 'map' | 'apartment'
 let mode: Mode = 'menu',
   fromMenu = true,
   defeat = 0
+const activity = el('activity')
+let pausedActivity: 'map' | 'apartment' | undefined
 const surface = renderer.domElement
 const automation = import.meta.env.DEV && location.search.includes('test')
 function capture() {
@@ -29,12 +33,27 @@ function capture() {
 function play() {
   clear()
   mode = 'game'
-  menu.hidden = panel.hidden = true
+  menu.hidden = panel.hidden = activity.hidden = true
   audio(true)
   capture()
   follow(0.016, true)
 }
+function closeActivity() {
+  if (activity.classList.contains('indoor')) residence!.close()
+  activity.hidden = true
+  activity.replaceChildren()
+  pausedActivity = undefined
+}
+function resume() {
+  if (!pausedActivity) return play()
+  mode = pausedActivity
+  pausedActivity = undefined
+  panel.hidden = true
+  activity.hidden = false
+  if (mode === 'apartment') residence!.resume()
+}
 function home() {
+  closeActivity()
   mode = 'menu'
   clear()
   leave(true)
@@ -73,8 +92,9 @@ function popup(title: string) {
   show(
     title,
     back,
-    play,
+    resume,
     () => {
+      closeActivity()
       respawn()
       play()
     },
@@ -82,6 +102,11 @@ function popup(title: string) {
   )
 }
 function pause() {
+  if (mode === 'map' || mode === 'apartment') {
+    pausedActivity = mode
+    activity.hidden = true
+    if (mode === 'apartment') residence!.pause()
+  }
   fromMenu = false
   clear()
   audio(false)
@@ -89,25 +114,58 @@ function pause() {
   popup('Paused')
   mode = 'pause'
 }
-el('play').onclick = () => {
-  teleport(start, -0.045)
-  play()
-}
+el('play').onclick = () => overlay('apartment')
 for (const name of ['Controls', 'Settings'])
   el(name === 'Controls' ? 'controls' : 'options').onclick = () => {
     fromMenu = true
     popup(name)
   }
+let residence: ReturnType<typeof createApartment> | undefined
+function overlay(next: 'map' | 'apartment') {
+  const starting = mode === 'menu'
+  menu.hidden = true
+  mode = next
+  clear()
+  audio(false)
+  if (document.pointerLockElement) document.exitPointerLock()
+  hud.hidden = true
+  activity.hidden = false
+  if (next === 'map') cityMap(activity, () => overlay('apartment'), play)
+  else {
+    leave(true)
+    resetCombat()
+    // Keep the opening jump lined up when leaving home for the first time.
+    if (starting) teleport(start, -0.045)
+    else teleport(apartment)
+    residence ??= createApartment(activity, play, () => {
+      deploy()
+      play()
+    })
+    residence.enter()
+  }
+}
 function active() {
   return mode === 'game' || mode === 'photo'
 }
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
     if (e.repeat) return
-    if (active()) pause()
+    if (active() || mode === 'map' || mode === 'apartment') pause()
     else if ((mode === 'popup' || mode === 'pause') && el('rows').children.length) back()
-    else if (mode === 'pause') play()
+    else if (mode === 'pause') resume()
     return
+  }
+  if (mode === 'map' || mode === 'apartment') {
+    if (e.repeat) return
+    if (mode === 'map') {
+      if (e.code === 'KeyM') play()
+    } else if (['KeyW', 'KeyS', 'KeyA', 'KeyD'].includes(e.code)) press(e.code)
+    else residence!.key(e.code)
+    return
+  }
+  if (mode === 'game' && hero.hp > 0 && !e.repeat) {
+    if (e.code === 'KeyM') return overlay('map')
+    if (e.code === 'KeyB' && atLift()) return overlay('apartment')
   }
   if (!active() || e.code === 'F12') return
   e.preventDefault()
@@ -132,6 +190,7 @@ window.addEventListener('keydown', (e) => {
 })
 window.addEventListener('keyup', (e) => keys.delete(e.code))
 window.addEventListener('blur', () => {
+  if (mode === 'apartment') clear()
   if (active() && !automation) pause()
 })
 document.addEventListener('pointerlockchange', () => {
@@ -180,6 +239,7 @@ function step(dt: number) {
   taps.clear()
 }
 function draw(dt: number) {
+  if (mode === 'apartment') return residence!.draw(dt)
   if (mode === 'game') {
     if (hero.attack <= 0 || car) pose(dt)
     follow(dt)

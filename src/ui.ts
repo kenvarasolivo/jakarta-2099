@@ -4,7 +4,7 @@ import { hero, p, view, target, hook, area, cooldowns } from './player'
 import { nightjar, car, available, cars } from './vehicles'
 import { bots, locked, radarPatrols } from './combat'
 import { settings, resize } from './render'
-import { cast, district, names } from './world'
+import { apartment, cast, district, names } from './world'
 export const el = (id: string) => document.getElementById(id)!
 export const menu = el('menu'),
   panel = el('panel'),
@@ -42,7 +42,10 @@ const controls = [
     'E|Enter • Exit car',
     'W S • A D|Throttle • Steer',
     'Space|Handbrake',
+    'G|Garage from home',
     'LMB|Nightjar autocannons',
+    'M|City map / travel home',
+    'B|Lift / leave home / close wardrobe',
     'H|Toggle HUD',
     'Esc|Pause • Resume',
     'P|Toggle photo mode',
@@ -141,6 +144,10 @@ hud.innerHTML = `
 <div id="speed"></div><div id="markers"></div>`
 const map = canvas(300, 300)
 hud.append(map.canvas)
+hud.insertAdjacentHTML('beforeend', '<div id="mapKey"><kbd>M</kbd> CITY MAP</div><div id="lift"></div>')
+export function atLift() {
+  return !car && hero.ground && p.distanceTo(apartment) < 2.6
+}
 const markers = Array.from({ length: 8 }, () => {
   const bar = document.createElement('div')
   el('markers').append(bar)
@@ -212,6 +219,25 @@ function radar() {
   c.restore()
   for (const zone of radarPatrols) enemyMarker(zone.x, zone.z, zone.h, false)
   for (const b of bots) if (b.slot >= 0) enemyMarker(b.pos.x, b.pos.z, b.pos.y, true)
+  const angle = Math.atan2(apartment.z - p.z, apartment.x - p.x) - view.yaw
+  const r = Math.min(131, Math.max(30, Math.hypot(apartment.x - p.x, apartment.z - p.z)))
+  c.save()
+  c.translate(150 + r * Math.cos(angle), 150 + r * Math.sin(angle))
+  c.fillStyle = '#ffcb62'
+  c.beginPath()
+  c.moveTo(-13, 0)
+  c.lineTo(0, -12)
+  c.lineTo(13, 0)
+  c.lineTo(10, 0)
+  c.lineTo(10, 10)
+  c.lineTo(-10, 10)
+  c.lineTo(-10, 0)
+  c.closePath()
+  c.strokeStyle = '#06162b'
+  c.lineWidth = 4
+  c.stroke()
+  c.fill()
+  c.restore()
   c.fillStyle = '#65fff4'
   c.beginPath()
   c.moveTo(150, 133)
@@ -231,6 +257,14 @@ export function display() {
   }
   el('region').style.opacity = timer < clock.value ? '0' : '1'
   radar()
+  const lift = el('lift')
+  lift.hidden = true
+  if (p.distanceTo(apartment) < 40 && p.y > 181 && !car) {
+    project(lift, apartment.clone().add(new V(0, 2.45, 0)))
+    lift.textContent = atLift()
+      ? '[ B ] ENTER HOME'
+      : 'HOME  /  ' + Math.round(p.distanceTo(apartment)) + ' M'
+  }
   el('guide').hidden = !guide || hero.glide || !!car
   el('notice').classList.toggle('driving', !!car)
   el('hp').style.width = hero.hp + '%'

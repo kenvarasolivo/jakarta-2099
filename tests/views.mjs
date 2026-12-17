@@ -18,6 +18,7 @@ try {
   await page.evaluate(() => document.fonts.ready)
   await shot('menu')
   await page.click('#play')
+  await page.click('#roofExit')
   await page.evaluate(() => game.manual())
   await shot('spawn', () => game.run(4))
   await page.keyboard.press('g')

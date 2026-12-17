@@ -1,3 +1,4 @@
+#activity,
 #panel {
   display: grid;
   place-items: center;
@@ -236,4 +237,164 @@ kbd {
   content: '◇';
   color: white;
   font-size: 23px;
+}
+
+#mapKey {
+  bottom: calc(7% + clamp(100px, 17vh, 192px));
+  right: 3%;
+}
+#lift {
+  transform: translate(-50%, -50%);
+  color: #ffcb62;
+  background: #061426de;
+  padding: 6px;
+  white-space: nowrap;
+}
+.atlas {
+  display: flex;
+  align-items: center;
+  gap: 4vw;
+}
+.atlas canvas {
+  width: min(87vh, 65vw);
+  border: 1px solid #48819b;
+  cursor: grab;
+  touch-action: none;
+}
+.atlas canvas:active {
+  cursor: grabbing;
+}
+.atlas strong {
+  color: #ffcb62;
+}
+.atlas hr {
+  margin: 4vh 0;
+  border: 0;
+  border-bottom: 1px solid #ffffff36;
+}
+.atlas p,
+.indoor p {
+  color: #b4cde1;
+  font-size: 14px;
+}
+.atlas .patrol {
+  color: #ff7085;
+}
+.atlas button,
+.indoor aside button {
+  width: 100%;
+}
+.atlas small,
+.indoor small {
+  letter-spacing: 0.22em;
+  color: var(--ice);
+}
+.atlas h2,
+.indoor h2 {
+  margin-top: 0.15em;
+}
+#activity.indoor {
+  justify-items: start;
+  display: block;
+  background: linear-gradient(180deg, #040b22aa, transparent 26%, transparent 77%, #020817ed);
+  backdrop-filter: none;
+  padding: 5vh 5vw;
+}
+.roomActions {
+  position: absolute;
+  bottom: 3vh;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2vw;
+  font-size: 13px;
+}
+.roomActions button,
+.indoor aside {
+  background: #041023ec;
+  border: 1px solid #4986a2;
+}
+.roomActions button:hover {
+  border-color: var(--ice);
+}
+.indoor aside {
+  width: min(360px, 39vw);
+  max-height: 85vh;
+  overflow-y: auto;
+  padding: 3vh 2vw;
+  margin-top: 5vh;
+}
+.indoor aside button {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.indoor i {
+  width: 22px;
+  height: 22px;
+  border-bottom: 4px solid;
+}
+.indoor [aria-pressed='true'] {
+  background: #21505c;
+  color: var(--ice);
+}
+.indoor [aria-pressed='true']:after {
+  content: '✓';
+  margin-left: auto;
+}
+@media (max-aspect-ratio: 1/1) {
+  .atlas {
+    flex-direction: column-reverse;
+  }
+  .atlas canvas {
+    width: min(85vw, 51vh);
+  }
+  .atlas hr,
+  .atlas p {
+    margin: 6px 0;
+  }
+  .roomActions {
+    flex-wrap: wrap;
+  }
+}
+.station {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 4px 11px;
+  background: #06142bd9;
+  border-bottom: 2px solid #65d8ff;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-size: 12px;
+  pointer-events: none;
+}
+.station.near {
+  color: #041127;
+  background: var(--ice);
+}
+#hour {
+  color: #ffda90;
+  font-size: 14px;
+  letter-spacing: 0.13em;
+}
+#interact {
+  color: var(--ice);
+  border-color: currentColor;
+}
+#interact:disabled {
+  color: #bac9d6;
+  border-color: transparent;
+  cursor: default;
+}
+#sleepFade {
+  position: absolute;
+  inset: 0;
+  background: #03081a;
+  opacity: 0;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  letter-spacing: 0.2em;
+  color: #ffda90;
 }

@@ -18,6 +18,7 @@ try {
   await page.evaluate(() => document.fonts.ready)
   await page.screenshot({ path: 'artifacts/title.png' })
   await page.click('#play')
+  await page.click('#roofExit')
   await page.waitForFunction(() => document.pointerLockElement !== null)
   console.log('Pointer lock acquired')
   assert.equal(await page.evaluate(() => typeof window.game), 'undefined')

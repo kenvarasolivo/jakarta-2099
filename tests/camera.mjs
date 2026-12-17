@@ -9,6 +9,7 @@ try {
   page.on('pageerror', console.error)
   await page.goto(server.resolvedUrls.local[0] + '?test')
   await page.click('#play')
+  await page.click('#roofExit')
   await page.evaluate(() => game.manual())
   const results = await page.evaluate(async () => {
     const { camera, forward, V } = await import('/src/math.ts')
