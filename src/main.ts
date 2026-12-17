@@ -12,7 +12,7 @@ import { audio, ambience } from './audio'
 import { render, settings, renderer } from './render'
 import { el, menu, show, panel, hud, toggle, display, dismiss } from './ui'
 import { follow, menuView, fly, look, photo } from './camera'
-import { keys, press, clear, taps } from './input'
+import { keys, press, clear as clearInput, taps } from './input'
 buildCity()
 type Mode = 'menu' | 'game' | 'pause' | 'photo' | 'popup'
 let mode: Mode = 'menu',
@@ -158,6 +158,10 @@ window.addEventListener(
   },
   { passive: false },
 )
+function clear() {
+  clearInput()
+  hero.jumpHold = undefined
+}
 function step(dt: number) {
   if (stopped(dt)) return
   const wt = dt * (hero.slow > 0 ? 0.24 : 1)

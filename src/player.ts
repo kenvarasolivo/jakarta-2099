@@ -1,3 +1,4 @@
+import { shore } from './geography'
 import { V, PI, damp, turn, heading, forward, clamp, clock } from './math'
 import { start, limit, nearby, cast, Block } from './world'
 import { down, tap, axis } from './input'
@@ -8,6 +9,8 @@ export const actor = new Actor(),
   p = start.clone(),
   v = new V()
 export const view = { yaw: 0, pitch: -0.178, zoom: 4.15, kick: 0, orbit: 0 }
+const spaceChargeDelay = 0.125
+type JumpHold = { key: 'Space' | 'KeyE'; elapsed: number }
 export const hero = {
   hp: 100,
   inv: 0,
@@ -15,21 +18,31 @@ export const hero = {
   roll: false,
   hurt: 0,
   ground: true,
+  jumpHold: undefined as JumpHold | undefined,
+  get jumpCharge() {
+    const hold = this.jumpHold
+    if (!hold) return 0
+    const delay = hold.key === 'Space' ? spaceChargeDelay : 0
+    return clamp(hold.elapsed - delay, 0, 1)
+  },
   mode: '',
   dash: 0,
   slide: 0,
   slow: 0,
   slam: false,
+  glide: false,
+  bank: 0,
+  spread: 0,
   guard: 0,
   attack: 0,
   duration: 0,
   combo: 0,
   face: 0,
-  cool: [0, 0, 0, 0],
+  cool: [0, 0, 0, 0, 0],
   lock: false,
   quiet: 0,
 }
-export const cooldowns = [1.65, 7, 10, 3.8]
+export const cooldowns = [1.65, 7, 10, 3.8, 4]
 export let local = nearby(p, 16),
   area = nearby(p, 250)
 let center = p.clone(),
@@ -46,7 +59,7 @@ export function refresh(force = false) {
 }
 type Anchor = { b: Block; point: V; top: boolean }
 export let target: Anchor | undefined,
-  hook: (Anchor & { swing: boolean; age: number; len: number; slack: number }) | undefined
+  hook: (Anchor & { swing: boolean; age: number; len: number; slack: number; lift?: V }) | undefined
 let climb: Block | undefined,
   normal = new V(),
   coyote = 0.12,
@@ -139,6 +152,7 @@ function attach(swing: boolean) {
   const a = aim(swing)
   if (!a) return
   const d = a.point.distanceTo(p)
+  hero.glide = false
   hook = { ...a, swing, len: d, age: 0, slack: 0 }
   climb = undefined
   hero.ground = false
@@ -146,14 +160,17 @@ function attach(swing: boolean) {
   hero.slide = hero.dash = hero.land = 0
   airJump = true
   if (swing) {
-    v.y = Math.max(v.y, 9)
-    v.addScaledVector(forward(view.yaw), Math.max(0, 22 - v.dot(forward(view.yaw))))
-  } else v.y = Math.max(6, v.y * 0.22)
+    const launch = forward(view.yaw)
+    launch.multiplyScalar(Math.max(0, 22 - v.dot(launch)))
+    launch.y = Math.max(0, 9 - v.y)
+    hook.lift = launch
+  }
   tone(360, 1430, 0.22, 0.33, 0, true)
   tone(1260, 430, 0.29, 0.12)
   burst(a.point)
 }
 function latch(b: Block, n: V) {
+  hero.glide = false
   climb = b
   normal.copy(n)
   v.set(0, 0, 0)
@@ -203,6 +220,7 @@ function jump(double = false) {
 }
 export let landedStrike = false
 function land(speed: number) {
+  hero.glide = false
   landedStrike = hero.slam
   if (speed > 4 || hero.slam) {
     hero.roll = speed > 18 && !hero.slam && Math.hypot(v.x, v.z) > 5
@@ -242,7 +260,7 @@ function collide(dt: number, move: V) {
       v[a] = 0
     }
   }
-  let floor = 0,
+  let floor = clamp((p.z - shore) * 0.14, -1.15, 0),
     ceiling = 9999
   for (const b of local)
     if (b.inside(p.x, p.z, radius - 0.001)) {
@@ -265,13 +283,6 @@ function collide(dt: number, move: V) {
       if (!b.inside(p.x, p.z, 0.72) || b.h <= p.y + 0.05 || b.base > p.y + 1.3) continue
       const n = wallNormal(b)
       if (n.lengthSq() === 0) continue
-      if (hook && !hook.swing && hook.b === b) {
-        if (hook.top && b.h - p.y < 1.65 && mount(b, n)) return
-        if (p.distanceTo(hook.point) < 2) {
-          latch(b, n)
-          return
-        }
-      }
       if (hook) continue
       const edge = b.h - p.y < 1.56 && !hero.ground && v.y <= 0 && move.dot(n) < -0.4
       if (down('Space') || edge) {
@@ -284,6 +295,7 @@ function collide(dt: number, move: V) {
         down('ShiftLeft') &&
         Math.abs(move.dot(n)) < 0.67 &&
         move.lengthSq() &&
+        !hero.glide &&
         wallTime < 1.14
       ) {
         wallTime += dt
@@ -340,15 +352,41 @@ export function movePlayer(dt: number) {
   queued -= dt
   detach -= dt
   coyote = h.ground ? 0.12 : coyote - dt
-  if (tap('Space')) queued = 0.15
+
+  const shift = tap('ShiftLeft') || tap('ShiftRight')
+  const canLaunch = !h.ground || (!m.lengthSq() && !down('Space') && !down('ControlLeft'))
+  if (shift && canLaunch && !climb && !h.slam) {
+    h.glide = !h.glide
+    if (h.glide) {
+      release()
+      climb = undefined
+      if (h.ground) jump()
+      h.slide = h.dash = h.land = queued = coyote = 0
+      detach = 0.24
+
+      tone(180, 920, 0.36, 0.28, 0, true)
+    } else tone(620, 120, 0.23, 0.16, 0, true)
+  }
+  const pressedE = tap('KeyE')
+  // Grounded jumps wait for release. Air and wall jumps stay immediate.
+  if (tap('Space')) {
+    if (h.ground && !hook && !climb && !h.glide && h.dash <= 0 && h.slide <= 0)
+      h.jumpHold = { key: 'Space', elapsed: 0 }
+    else queued = 0.15
+    h.glide = false
+  } else if (pressedE && h.ground && !h.jumpHold) {
+    h.jumpHold = { key: 'KeyE', elapsed: 0 }
+  }
   if (tap('KeyQ')) {
     if (hook && !hook.swing) release()
     else attach(false)
   }
-  if (tap('Mouse2') || (down('Mouse2') && !hook && Math.floor(clock.value * 120) % 10 === 0)) attach(true)
+  if (tap('Mouse2') || (down('Mouse2') && !h.glide && !hook && Math.floor(clock.value * 120) % 10 === 0))
+    attach(true)
   if (hook?.swing && !down('Mouse2')) release()
   const power = tap('Digit1') && h.cool[0] <= 0
   if (power || (tap('AltLeft') && h.inv <= 0) || (tap('KeyC') && h.inv <= 0)) {
+    h.glide = false
     const dash = power
     if (dash) h.cool[0] = cooldowns[0]
     h.inv = h.dash = dash ? 0.205 : 0.26
@@ -361,7 +399,8 @@ export function movePlayer(dt: number) {
     pulse(p, 1.32)
     tone(2300, 160, 0.41, 0.38, 0, true)
   }
-  if (!h.ground && tap('Digit4') && h.cool[3] <= 0) {
+  if (!h.ground && pressedE && h.cool[3] <= 0) {
+    h.glide = false
     h.slam = true
     h.cool[3] = cooldowns[3]
     release()
@@ -370,6 +409,8 @@ export function movePlayer(dt: number) {
     tone(790, 70, 0.52, 0.45)
   }
   if (climb) {
+    h.jumpHold = undefined
+    h.spread = 0
     climbing(dt, climb)
     return
   }
@@ -383,42 +424,93 @@ export function movePlayer(dt: number) {
     if (coyote > 0) jump()
     else if (airJump) jump(true)
   }
+  const hold = h.jumpHold
+  if (!h.ground || hook || h.glide || h.dash > 0 || h.slide > 0) {
+    h.jumpHold = undefined
+  } else if (hold) {
+    const charge = h.jumpCharge
+    if (down(hold.key)) {
+      hold.elapsed += dt
+      if (h.jumpCharge > 0) h.mode = 'charge'
+      if (charge < 1 && h.jumpCharge === 1) tone(660, 1320, 0.18, 0.16)
+    } else {
+      h.jumpHold = undefined
+      if (hold.key === 'Space' || charge >= 0.15) {
+        jump()
+        v.y += 47 * charge
+        if (charge >= 0.15) {
+          detach = 0.24
+          pulse(p, 2 + 5 * charge)
+          burst(p, 0x68dfff, 32, 12 * charge)
+        }
+      }
+    }
+  }
   if (hook) {
     const a = hook
     a.age += dt
-    const towards = a.point.clone().sub(p),
-      d = towards.length()
-    towards.normalize()
     if (a.swing) {
       h.mode = 'swing'
+      const towards = a.point.clone().sub(p)
+      const d = towards.length()
+      towards.normalize()
+      // Ease into the boost even when starting from a standstill.
+      if (a.lift) {
+        const u = clamp(a.age / 0.24, 0, 1)
+        v.addScaledVector(a.lift, (6 * u * (1 - u) * dt) / 0.24)
+        if (u === 1) a.lift = undefined
+      }
       v.y -= 28 * dt
       v.addScaledVector(m, dt * 29)
       // A unilateral rope removes only outward speed, with a bounded winch correction.
       a.slack -= dt
-      a.len = Math.max(5, Math.min(a.slack > 0 ? 245 : d + 1.6, a.len - (down('ShiftLeft') ? 23 : 3) * dt))
+      a.len = Math.max(5, Math.min(a.slack > 0 ? 245 : d + 1.6, a.len - (down('ControlLeft') ? 23 : 3) * dt))
       const radial = v.dot(towards),
         tension = clamp((d - a.len) * 10, -90, 26)
-      if (radial < tension) v.addScaledVector(towards, tension - radial)
+      if (radial < tension) v.addScaledVector(towards, Math.min(tension - radial, 120 * dt))
       v.clampLength(0, 74)
     } else {
       h.mode = 'pull'
-      const dest = a.point.clone()
-      dest.y += a.top ? 1.4 : -0.65
-      const desired = dest
-        .sub(p)
-        .normalize()
-        .multiplyScalar(clamp(d * 3, 19, 71))
-      v.lerp(desired, 1 - Math.exp(-dt * 10))
+      const delta = a.point.clone().sub(p)
+      if (a.top) delta.y += 2.4
+      const distance = delta.length()
+      const ramp = clamp(a.age / 0.18, 0, 1)
+      const desired = delta.normalize().multiplyScalar(clamp(a.len * 1.6, 36, 71))
+      // Clear the takeoff ledge even when aiming down.
+      desired.y += Math.max(0, 12 - desired.y) * Math.max(0, 1 - a.age / 0.22)
+      v.lerp(desired, 1 - Math.exp(-dt * 10 * ramp))
       v.addScaledVector(m, dt * 55)
-      if (a.top && d < 2.6 && Math.abs(p.y - a.b.h) < 2.1 && mount(a.b, wallNormal(a.b))) return
-      if (d < 1.45 && !a.top) {
-        const n = wallNormal(a.b)
-        if (n.lengthSq() > 0.1) latch(a.b, n)
-        else release()
-        return
-      }
-      if (a.age > 5) release()
+      // Let go before collision can remove the incoming speed.
+      const speed = v.length()
+      if (distance < clamp(speed * 0.065, 1, 4.5) && (!a.top || p.y >= a.b.h)) {
+        if (!a.top) {
+          const n = wallNormal(a.b)
+          v.addScaledVector(n, -Math.min(0, v.dot(n)))
+          v.y = Math.max(v.y, speed * 0.65)
+        } else {
+          v.y = Math.max(v.y, speed * 0.23)
+        }
+        v.setLength(speed)
+        detach = 0.28
+        release()
+        h.mode = ''
+      } else if (a.age > 5) release()
     }
+  } else if (h.glide) {
+    h.mode = 'glide'
+    const steer = axis('KeyD', 'KeyA')
+    const throttle = axis('KeyW', 'KeyS')
+    const dive = down('ControlLeft')
+    view.yaw += steer * dt * (2.1 - throttle * 0.4)
+    h.bank = damp(h.bank, -steer * 0.51, 7, dt)
+    const course = forward(view.yaw)
+    const speed = dive ? 48 : 26 + throttle * 14
+    const response = 2 + 4 * h.spread
+    v.x = damp(v.x, course.x * speed, response, dt)
+    v.z = damp(v.z, course.z * speed, response, dt)
+    const sink = dive ? 25 : 5.2 + throttle * 1.4
+    const vertical = damp(v.y, -sink, v.y > 0 && !dive ? 2 : 7, dt)
+    v.y += clamp(vertical - v.y, -65 * dt, 85 * dt)
   } else if (h.dash > 0) {
     h.mode = 'slide'
     burst(p, 0x28eeff, 3, 2)
@@ -427,7 +519,7 @@ export function movePlayer(dt: number) {
       h.mode = 'slide'
       v.multiplyScalar(Math.exp(-dt * 1.52))
     } else {
-      const speed = (sprint ? 13.8 : 6.7) * (h.guard > 0 ? 0.46 : 1)
+      const speed = (p.y < -0.6 ? 4 : sprint ? 13.8 : 6.7) * (h.guard > 0 ? 0.46 : 1)
       if (h.ground) {
         v.x = damp(v.x, m.x * speed, 14, dt)
         v.z = damp(v.z, m.z * speed, 14, dt)
@@ -442,21 +534,61 @@ export function movePlayer(dt: number) {
     if (dive || h.slam) h.mode = 'dive'
     v.y = Math.max(h.slam ? -106 : dive ? -89 : -61, v.y - dt * (dive ? 63 : 28))
   }
-  if (h.attack <= 0 && !h.lock && (Math.abs(v.x) + Math.abs(v.z) > 0.5 || hook)) {
+  if (h.attack <= 0 && !h.lock && Math.abs(v.x) + Math.abs(v.z) > 0.5) {
     h.face = turn(h.face, heading(v), 14, dt)
   }
+  if (!h.glide) h.bank = 0
   collide(dt, m)
-  if (h.ground && v.length() > 2 && (step -= dt) < 0) {
+  if (!h.ground && h.jumpHold) {
+    // Don't lose a running jump if the player crosses a ledge during the tap window.
+    if (!climb && h.jumpHold.key === 'Space' && h.jumpCharge === 0 && coyote > 0) jump()
+    h.jumpHold = undefined
+  }
+  if (h.glide && Math.hypot(v.x, v.z) < 0.1) h.glide = false
+  h.spread = clamp(h.spread + (h.glide ? dt / 0.34 : -dt / 0.26), 0, 1)
+  if (!h.glide && h.mode === 'glide') h.mode = ''
+  if (h.ground && p.y >= 0 && v.length() > 2 && (step -= dt) < 0) {
     step = sprint ? 0.235 : 0.35
     tone(168, 55, 0.13, 0.105)
     tone(910, 260, 0.11, 0.08, 0, true)
   }
 }
+// Capture the last displayed pose so an interrupted transition can reverse smoothly.
+const joints = [
+  actor.hip,
+  actor.chest,
+  actor.head,
+  ...actor.limbs.flatMap(({ arm, fore, leg, shin, foot }) => [arm, fore, leg, shin, foot]),
+].map((joint) => ({ joint, start: joint.quaternion.clone() }))
+let previousMode = '',
+  blendTime = 0,
+  duration = 0,
+  startHeight = 0
+const aerial = (mode: string) => mode === 'glide' || mode === 'swing' || mode === 'pull'
 export function pose(dt: number) {
   const h = hero
   actor.root.position.copy(p)
   actor.root.rotation.y = -h.face
-  const mode = h.guard > 0 ? 'guard' : h.land > 0 && h.roll ? 'roll' : h.mode
+  const mode = h.glide ? 'glide' : h.guard > 0 ? 'guard' : h.land > 0 && h.roll ? 'roll' : h.mode
+  if (mode !== previousMode) {
+    if (aerial(mode) || aerial(previousMode) || previousMode === 'charge') {
+      duration = blendTime =
+        mode === 'glide'
+          ? 0.34
+          : mode === 'pull'
+            ? 0.18
+            : previousMode === 'charge'
+              ? 0.12
+              : h.ground
+                ? 0.14
+                : 0.26
+      startHeight = actor.hip.position.y
+      for (const { joint, start } of joints) start.copy(joint.quaternion)
+    }
+    previousMode = mode
+  }
+  // Clear rotations left on axes the procedural pose does not normally animate.
+  if (blendTime > 0) for (const { joint } of joints) joint.rotation.set(0, 0, 0)
   actor.pose(
     dt,
     clock.value,
@@ -468,10 +600,19 @@ export function pose(dt: number) {
     h.ground ? 0 : v.y || 0.1,
     mode,
     h.attack > 0 ? 1 - h.attack / h.duration : 0,
-    h.land / (h.roll ? 0.43 : 0.52),
+    mode === 'roll' ? h.land / 0.43 : Math.max(h.land / 0.52, h.jumpCharge),
     h.hurt,
     h.combo,
+    h.bank,
+    h.spread,
   )
+  if (blendTime > 0) {
+    blendTime = Math.max(0, blendTime - dt)
+    const u = blendTime / duration
+    const weight = u * u * (3 - 2 * u)
+    actor.hip.position.y += (startHeight - actor.hip.position.y) * weight
+    for (const { joint, start } of joints) joint.quaternion.slerp(start, weight)
+  }
   const floor = cast(eye(), new V(0, -1, 0), p.y + 1.21, local)
   actor.shadow.position.copy(p)
   actor.shadow.position.y = p.y + 1.24 - floor.length
@@ -491,7 +632,11 @@ export function teleport(pos: V, yaw = 0, pitch = -0.178) {
   coyote = 0.12
   wallTime = 0
   hero.land = hero.attack = hero.guard = hero.slide = hero.dash = hero.hurt = hero.slow = 0
-  hero.slam = hero.lock = false
+  hero.jumpHold = undefined
+  hero.spread = hero.bank = 0
+  previousMode = ''
+  blendTime = 0
+  hero.glide = hero.slam = hero.lock = false
   hero.hp = 100
   hero.inv = 1
   hero.cool.fill(0)
