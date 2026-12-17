@@ -34,10 +34,10 @@ function sentry() {
 }
 
 const patterns = [
-  { name: 'SLASH', range: 7, wind: 0.53, recovery: 0.95, color: 0xff3048 },
-  { name: 'SLAM', range: 4.8, wind: 0.84, recovery: 1.35, color: 0xff871a },
-  { name: 'VOLLEY', range: 22, wind: 0.57, recovery: 1.48, color: 0xff4626 },
-  { name: 'STRIKE', range: 28, wind: 1, recovery: 1.65, color: 0xe449ff },
+  { name: 'SLASH', range: 7, wind: 0.53, recovery: 0.85, color: 0xff3048 },
+  { name: 'SLAM', range: 4.8, wind: 0.84, recovery: 1.2, color: 0xff871a },
+  { name: 'VOLLEY', range: 22, wind: 0.57, recovery: 1.33, color: 0xff4626 },
+  { name: 'STRIKE', range: 28, wind: 1, recovery: 1.5, color: 0xe449ff },
 ]
 const slashWidth = 2.6,
   strikeRadius = 3.8
@@ -101,7 +101,7 @@ class Bot {
   spawn(b: Block, slot: number) {
     this.zone = b
     this.slot = slot
-    this.max = this.hp = [0, 68, 104, 48, 64][this.type]
+    this.max = this.hp = [0, 74, 110, 52, 68][this.type]
     const j = slot % 3
     this.home.set(
       b.x + (b === arena ? [11, -4, 4][j] : Math.min(3, b.w * 0.25) * (j - 1)),
@@ -370,7 +370,7 @@ function attacks(dt: number) {
     pulse(p, 7, 0xab6eff)
   }
   if (landedStrike) {
-    hit(14, 124, true)
+    hit(14, 40, true)
     pulse(p, 11, 0xf480ff)
     impact(1.7)
   }

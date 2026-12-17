@@ -262,6 +262,14 @@ try {
     run(8)
     key('Space', 14)
     ok(v.y > 0 && p.z < 9, 'wall jump')
+    jump(-32, 186, -30)
+    run(2, false)
+    const targets = bots.filter((b) => b.slot >= 0 && b.slot < 3)
+    key('KeyE', 45)
+    ok(
+      targets.length === 3 && targets.every((b) => b.hp === b.max - 40 && b.hp > 0),
+      'Meteor damages the whole rooftop patrol without killing full-health enemies',
+    )
     function isolateAttack(slot) {
       jump(-25, 179, -21)
       run(2, false)
