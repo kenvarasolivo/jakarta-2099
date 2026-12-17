@@ -31,7 +31,7 @@ Hold a direction and press **C** or **Left Alt** to dodge. Watch the attack name
 | --- | --- |
 | WASD, mouse, wheel | Move, orbit, zoom |
 | Shift | Sprint, auto-vault low obstacles, wall run while airborne alongside a wall |
-| Space | Jump, double jump or jump away from a wall |
+| Space | Jump or jump away from a wall. Tap again in midair for extra lift. Hold WASD to steer the second jump, or release movement keys to keep your momentum. |
 | Hold Space or E on the ground | Space starts charging after 125 ms. Release sooner for a normal jump. Charge for one second to reach about 60 m. E charges immediately or enters a nearby car. |
 | Hold Space at a wall | Attach and climb. Release to hang. W/S climb or descend, A/D move sideways. Hold Shift to speed up. |
 | Left Ctrl | Slide during a sprint, dive in the air or descend on a wall |

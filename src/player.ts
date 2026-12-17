@@ -204,19 +204,27 @@ function mount(b: Block, n: V) {
   release()
   return true
 }
-function jump(double = false) {
-  v.y = double ? 12.4 : 11.1
+function jump(airDirection?: V) {
   queued = coyote = 0
   hero.ground = false
   hero.land = 0
   hero.slide = 0
   tone(240, 670, 0.24, 0.17, 0, true)
-  if (double) {
+  if (airDirection) {
     airJump = false
+    // Reward an early second tap without slowing a charged launch or swing.
+    v.y = Math.max(v.y, 16.5 + clamp(v.y * 0.25, 0, 3.5))
+    if (airDirection.lengthSq()) {
+      const horizontal = new V(v.x, 0, v.z)
+      const speed = horizontal.length()
+      const target = Math.max(speed, clamp(speed + 3, 10, 17))
+      const correction = airDirection.clone().multiplyScalar(target).sub(horizontal)
+      v.add(correction.clampLength(0, 11))
+    }
     burst(p)
     pulse(p, 2)
     tone(230, 750, 0.2, 0.1)
-  }
+  } else v.y = 11.1
 }
 export let landedStrike = false
 function land(speed: number) {
@@ -422,7 +430,7 @@ export function movePlayer(dt: number) {
   if (queued > 0 && !h.slam) {
     if (hook) release()
     if (coyote > 0) jump()
-    else if (airJump) jump(true)
+    else if (airJump) jump(m)
   }
   const hold = h.jumpHold
   if (!h.ground || hook || h.glide || h.dash > 0 || h.slide > 0) {
