@@ -10,7 +10,8 @@ export const noise = new T.DataTexture(pixels, 256, 256)
 noise.wrapS = noise.wrapT = T.RepeatWrapping
 noise.magFilter = noise.minFilter = T.LinearFilter
 noise.needsUpdate = true
-export const uniforms = { t: clock, noiseMap: { value: noise }, fogRange: fog }
+export const daylight = { value: 0 }
+export const uniforms = { daylight, t: clock, noiseMap: { value: noise }, fogRange: fog }
 const sky = new T.Mesh(
   new T.SphereGeometry(3500, 40, 20),
   new T.ShaderMaterial({
@@ -19,7 +20,7 @@ const sky = new T.Mesh(
     uniforms,
     vertexShader: `varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader: `
- uniform float t; uniform sampler2D noiseMap; varying vec3 v;
+ uniform float t,daylight; uniform sampler2D noiseMap; varying vec3 v;
  float n(vec2 p){return texture2D(noiseMap,p/256.).x;}
  float cloud(vec2 p){
  float s=0.,a=.53;for(int i=0;i<7;i++){s+=n(p)*a;p=mat2(1.7,-1.23,1.23,1.7)*p;a*=.51;}return s;}
@@ -41,6 +42,11 @@ const sky = new T.Mesh(
  cc+=(edge-a)*vec3(.65,.55,.49)+exp(-l*6.)*vec3(.22,.37,.45);
  c=mix(c,cc,smoothstep(.415,.69,a)*smoothstep(.0,.06,y)*.88);
  c=mix(vec3(.32,.38,.58),c,smoothstep(-.05,.034,d.y));
+ if(daylight>.5){
+   vec3 dawn=mix(vec3(1.,.79,.61),vec3(.31,.67,.95),smoothstep(-.05,.48,y));
+   dawn=mix(dawn,vec3(1.,.95,.87),smoothstep(.42,.64,a)*smoothstep(0.,.09,y)*.76);
+   c=dawn*.83+vec3(1.,.74,.38)*(.33*exp(-l*5.)+.55*exp(-l*29.)+moon);
+ }
  gl_FragColor=vec4(pow(max(c,vec3(0.)),vec3(2.2)),1.);
  }`,
   }),
@@ -53,10 +59,17 @@ function sun(col: number, x: number, y: number, z: number, intensity: number) {
   const l = new T.DirectionalLight(col, intensity)
   l.position.set(x, y, z)
   scene.add(l)
+  return l
 }
-sun(0x87eaff, 4, 3, -4, 3.8)
-sun(0xff7183, -4, 1, -1, 2.4)
+const mainLight = sun(0x87eaff, 4, 3, -4, 3.8)
+const fillLight = sun(0xff7183, -4, 1, -1, 2.4)
 sun(0xd8eaff, -1, 4, 4, 1.4)
+export function setMorning(morning: boolean) {
+  daylight.value = Number(morning)
+  mainLight.color.set(morning ? 0xffdda1 : 0x87eaff)
+  mainLight.intensity = morning ? 5 : 3.8
+  fillLight.color.set(morning ? 0xb6ddff : 0xff7183)
+}
 const target = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType })
 const blurred = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, depthBuffer: false })
 const passCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)
@@ -68,9 +81,17 @@ function quad(code: string) {
   return new T.Mesh(
     new T.PlaneGeometry(2, 2),
     new T.ShaderMaterial({
-      uniforms: { img: { value: target.texture }, glow: { value: blurred.texture }, size, bloom, hit, focus },
+      uniforms: {
+        img: { value: target.texture },
+        glow: { value: blurred.texture },
+        size,
+        bloom,
+        hit,
+        focus,
+        daylight,
+      },
       vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
-      fragmentShader: `varying vec2 v;uniform vec2 size;uniform sampler2D img,glow;uniform float bloom,hit,focus;void main(){${code}}`,
+      fragmentShader: `varying vec2 v;uniform vec2 size;uniform sampler2D img,glow;uniform float bloom,hit,focus,daylight;void main(){${code}}`,
     }),
   )
 }
@@ -78,7 +99,7 @@ const light = quad(`
  vec3 c=vec3(0.);
  for(int x=-2;x<=2;x++)for(int y=-2;y<=2;y++){
  vec3 a=texture2D(img,v+vec2(x,y)*size*1.65).rgb;
- c+=max(a-.31,0.);}
+ c+=max(a-mix(.31,.77,daylight),0.);}
  gl_FragColor=vec4(c*.04,1.);`)
 const grade = quad(`
  vec3 c=texture2D(img,v).rgb;

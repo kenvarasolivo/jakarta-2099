@@ -1,3 +1,5 @@
+import { shore, sites } from './geography'
+import { buildDestinations } from './destinations'
 import * as T from 'three'
 import { box, finish } from './materials'
 import { rng, PI, V, TAU } from './math'
@@ -6,6 +8,7 @@ export function district(x: number, z: number) {
   return z < -620 ? 4 : x < -380 ? 3 : z > 350 ? 2 : x > 320 ? 1 : 0
 }
 export const start = new V(-14, 186, 12)
+export const apartment = new V(-21, 186, 16)
 export const limit = 1000
 export class Block extends T.Box3 {
   constructor(
@@ -277,15 +280,17 @@ function tower(x: number, z: number, w: number, d: number, h: number, hero = fal
   return b
 }
 export function buildCity() {
-  box(0, -0.21, 0, 5200, 0.42, 5200, 0x11223c, 4)
+  box(0, -0.21, (2600 + shore) / 2, 5200, 0.42, 2600 - shore, 0x11223c, 4)
   for (let i = -10; i < 10; i++)
-    for (let j = -10; j < 10; j++) {
+    for (let j = -7; j < 10; j++) {
       const X = i * 100,
         Z = j * 100,
         cx = X + 50,
         cz = Z + 50,
         zone = district(cx, cz)
-      if (i === -1 && j === 0) {
+      if (sites.some((site) => site.x === cx && site.z === cz)) {
+        // Leave the street furniture and sidewalk patrol around the venue.
+      } else if (i === -1 && j === 0) {
         spawn = tower(-29, 28, 36, 36, 186, true)
         tower(-71, 28, 34, 32, 115)
         tower(-68, 70, 37, 35, 251)
@@ -310,7 +315,7 @@ export function buildCity() {
         solid(cx, cz, 21, 21, 135, 131, true)
         for (let a = 0; a < 5; a++)
           box(cx + a * 2 - 4, 145, cz, 4, 16 + random() * 12, 6, 0xff9623, 2, 0, 0, -0.32, 0, 2)
-      } else if ((zone === 3 && i === -6) || (zone === 4 && j === -9)) {
+      } else if (zone === 3 && i === -6) {
         box(cx, 0.025, cz, 81, 0.05, 81, 0x112639, 6)
       } else if (zone === 4 && i % 2 === 0) {
         tower(cx, cz - 17, 64, 33, 15)
@@ -400,11 +405,13 @@ export function buildCity() {
       }
   }
   for (let x of [-300, 400]) {
-    box(x, 17, 0, 13, 2, 2000, steel)
-    solid(x, 0, 13, 2000, 18, 16)
-    box(x, 18, 0, 12.7, 0.02, 2000, dark, 4)
-    for (let s of [-1, 1]) box(x + s * 6.4, 18.3, 0, 0.24, 0.63, 2000, gold, 2)
-    for (let z = -950; z < 1000; z += 100) {
+    const mid = (limit + shore) / 2,
+      span = limit - shore
+    box(x, 17, mid, 13, 2, span, steel)
+    solid(x, mid, 13, span, 18, 16)
+    box(x, 18, mid, 12.7, 0.02, span, dark, 4)
+    for (let s of [-1, 1]) box(x + s * 6.4, 18.3, mid, 0.24, 0.63, span, gold, 2)
+    for (let z = -650; z < 1000; z += 100) {
       box(x, 8, z, 1.6, 16, 2, steel)
       solid(x, z, 1.6, 2, 16)
     }
@@ -414,6 +421,7 @@ export function buildCity() {
       let z = j * 100 + 30,
         x = i * 100,
         y = 40 + random() * 22
+      if (sites.some((site) => Math.abs(x - site.x) < 65 && Math.abs(z - site.z) < 45)) continue
       box(x, y, z, 52, 2, 6, steel)
       box(x, y, z, 52, 0.24, 6.1, gold, 2)
       solid(x, z, 52, 6, y + 1, y - 1)
@@ -424,7 +432,7 @@ export function buildCity() {
       r = 1040 + random() * 1390,
       x = Math.cos(a) * r,
       z = Math.sin(a) * r
-    if (Math.max(Math.abs(x), Math.abs(z)) < 1030) continue
+    if (z < shore + 40 || Math.max(Math.abs(x), Math.abs(z)) < 1030) continue
     const h = 21 + random() ** 2 * 338
     box(x, h / 2, z, 24 + random() * 48, h, 25 + random() * 40, 0x1e3055, 1, i)
     if (h > 263) box(x, h, z, 11, 26, 12, steel)
@@ -455,5 +463,13 @@ export function buildCity() {
     machine(x, 179, -48)
   }
   box(-36, 179.04, -36, 19, 0.07, 19, steel, 7)
+  // Elevator landing
+  const { x, y, z } = apartment
+  box(x, y + 0.035, z, 3, 0.07, 3, dark)
+  for (const s of [-1, 1]) {
+    box(x + s * 1.45, y + 0.08, z, 0.06, 0.02, 2.95, gold, 2)
+    box(x, y + 0.08, z + s * 1.45, 2.95, 0.02, 0.06, gold, 2)
+  }
+  buildDestinations(solid, palm)
   finish()
 }

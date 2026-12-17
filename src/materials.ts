@@ -1,3 +1,4 @@
+import { shore } from './geography'
 import * as T from 'three'
 import { canvas, texture, scene, transform, camera } from './math'
 import { uniforms, settings } from './render'
@@ -98,7 +99,7 @@ const mat = new T.ShaderMaterial({
  }`,
   fragmentShader: `
  varying vec3 p,N,C,S; varying vec2 U,K;
- uniform sampler2D noiseMap,ads;uniform float t,fogRange;
+ uniform sampler2D noiseMap,ads;uniform float t,fogRange,daylight;
  float hash(vec2 a){return texture2D(noiseMap,(floor(a)+.5)/256.).r;}
  float band(float a,float w){return 1.-smoothstep(w,w+.025,abs(a));}
  void main(){
@@ -124,7 +125,13 @@ const mat = new T.ShaderMaterial({
  c*=.64+.31*U.y;
  vec3 windows=mix(vec3(.44,.8,1.08),vec3(1.19,.69,.32),step(.58,hash(vec2(seed.y,id))+mod(id,3.)*.06));
  windows=mix(windows,vec3(.87,.86,1.),.45*step(.74,cluster));
- vec3 inside=(.5*c+sky)*(.48+.62*f)+bright*windows*(.25+.67*cluster+.28*step(.58,cell.y));
+ vec3 inside=(.5*c+sky)*(.48+.62*f)+bright*windows*(1.-daylight*.84)*(.25+.67*cluster+.28*step(.58,cell.y));
+ if(daylight>.5){
+   // Fade individual panes into the facade as they shrink below one pixel.
+   float farGlass=smoothstep(260.,960.,dist);
+   inside=mix(inside,.48*c+sky*.63+vec3(.035,.045,.07),farGlass);
+   glass=mix(glass,.58,farGlass);
+ }
  c=mix(c,inside,glass);
  c+=vec3(.06,.091,.14)*band(cell.y-.06,.018);
  if(mod(id,4.)==2.)c+=vec3(.1,.13,.17)*band(cell.x-.055,.036);
@@ -169,6 +176,15 @@ const mat = new T.ShaderMaterial({
  if(max(g.x,g.y)>9.)c+=mix(vec3(.54,.65,.71),warm,step(road,.5))*lines;
  if(max(g.x,g.y)>9.&&max(g.x,g.y)<12.)c+=vec3(.52)*step(.5,fract(road*.82));
  }else c=vec3(.145,.19,.255)*(.75+.27*noise-.35*step(.96,fract(p.x))-.35*step(.96,fract(p.z)))+warm*pool;
+ }else if(k==9.){
+ vec2 uv=p.xz*vec2(.002,.012);
+ float swell=texture2D(noiseMap,uv+vec2(.008,-.017)*t).r;
+ float chop=texture2D(noiseMap,uv*2.7+vec2(-.01,.023)*t).r;
+ float wave=swell*.65+chop*.35;
+ c=mix(vec3(.018,.19,.32),vec3(.09,.49,.59),wave);
+ c+=vec3(.38,.67,.78)*smoothstep(.72,.93,wave);
+ c+=vec3(.22,.24,.35)*pow(1.-abs(v.y),4.);
+ c+=vec3(.41,.78,.85)*smoothstep(-2.,0.,p.z+${-shore}.+1.2*sin(t*1.7+wave*4.));
  }else if(k==7.){
  vec2 q=U-.5;c=C*.45;
  float r=length(q);c+=vec3(.84,.72,.39)*(band(r-.44,.01)+step(abs(q.y),.24)*(band(abs(q.x)-.123,.023)+band(q.y,.024)*step(abs(q.x),.12)));
@@ -178,6 +194,27 @@ const mat = new T.ShaderMaterial({
  float haze=1.-exp(-dist*(.00143+.00088*exp(-max(0.,p.y)/100.))/fogRange);
  vec3 air=mix(vec3(.075,.184,.347),vec3(.4,.465,.68),smoothstep(220.,1580.,dist));
  air+=vec3(.125,.01,.094)*smoothstep(350.,1100.,dist)*max(.0,1.-p.y/400.);
+ if(daylight>.5){
+   vec3 dawnDir=normalize(vec3(.526,.248,-1.));
+   float sun=max(0.,dot(N,dawnDir));
+   float glare=pow(max(0.,dot(-v,dawnDir)),5.);
+   // Keep the middle distance cool and reserve the peach haze for the horizon.
+   haze=1.-exp(-dist*(.00094+.00048*exp(-max(0.,p.y)/95.))/fogRange);
+   air=mix(vec3(.315,.39,.56),vec3(.72,.52,.49),smoothstep(450.,2000.,dist));
+   air+=vec3(.23,.115,.045)*glare;
+   if(k==2.||k==5.||k==3.)c*=.85;
+   else {
+     float exposure=smoothstep(6.,145.,p.y);
+     float direct=sun*(.18+.82*exposure);
+     c=c*vec3(.94,1.,1.06)+vec3(.045,.054,.077);
+     c+=direct*(vec3(.39,.181,.062)+c*vec3(.85,.46,.21));
+     if(k==1. && abs(N.y)<.5){
+       c+=vec3(.18,.105,.05)*smoothstep(.85,1.,U.y)*exposure*(.3+sun);
+       float reflection=pow(max(0.,dot(reflect(-v,N),dawnDir)),18.);
+       c+=vec3(.83,.41,.13)*reflection*exposure;
+     }
+   }
+ }
  c=mix(c,air,haze*.987);
  gl_FragColor=vec4(pow(max(c,vec3(.0)),vec3(2.2)),1.);
  }`,
