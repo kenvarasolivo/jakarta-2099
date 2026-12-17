@@ -1,3 +1,5 @@
+import { interceptor } from './interceptor'
+import { shore } from './geography'
 import * as T from 'three'
 import { canvas, scene, V, PI, forward, clamp, damp, transform, rng, clock, turn, camera } from './math'
 import { Block, nearby, limit } from './world'
@@ -34,9 +36,9 @@ for (let i = -9; i <= 9; i++) {
       )
       c.parked = false
       c.speed = (xAxis ? 12 : 15) + r() * 3
-      cars.push(c)
+      if (c.pos.z > shore + 10) cars.push(c)
     }
-    if (j % 2 === 0 && j < 20) cars.push(new Car(new V(i * 100 - 6.7, 0, j * 100 - 953), 0, j % 4))
+    if (j % 2 === 0 && j >= 4 && j < 20) cars.push(new Car(new V(i * 100 - 6.7, 0, j * 100 - 953), 0, j % 4))
   }
 }
 export let car: Car | undefined,
@@ -44,6 +46,19 @@ export let car: Car | undefined,
   skid = false,
   transition = 0
 let driveSpeed = 0
+export const nightjar = new Car(new V(), 0, 0, 0x182338)
+const model = interceptor()
+model.root.visible = false
+scene.add(model.root)
+export function deploy() {
+  if (!cars.includes(nightjar)) cars.push(nightjar)
+  nightjar.pos.set(-4.65, 0, 21)
+  nightjar.yaw = nightjar.drift = nightjar.steer = transition = 0
+  nightjar.speed = driveSpeed = 9
+  car = nightjar
+  teleport(car.pos, 0, -0.22)
+  view.orbit = 0
+}
 const door = new V()
 export function doorPose() {
   if (transition <= 0) return
@@ -55,7 +70,7 @@ export function doorPose() {
 }
 function clearAt(q: V, rad: number, blocks: Set<Block>) {
   for (const b of blocks) if (b.base < 1.83 && b.h > 0 && b.inside(q.x, q.z, rad)) return false
-  return Math.max(Math.abs(q.x), Math.abs(q.z)) < limit
+  return q.z > shore + 5 && Math.max(Math.abs(q.x), Math.abs(q.z)) < limit
 }
 export function leave(force = false) {
   if (!car) return
@@ -74,7 +89,7 @@ export function leave(force = false) {
     c.speed = 0
     c.steer = c.drift = 0
     skid = false
-    transition = 0.32
+    transition = force ? 0 : 0.32
     teleport(q, view.yaw, -0.16)
     hero.hp = oldHp
     hero.cool = cool
@@ -109,7 +124,8 @@ export function vehicles(dt: number, worldDt: number) {
       q.x += Math.sin(angle) * worldDt * c.speed
       q.z -= Math.cos(angle) * worldDt * c.speed
       if (Math.abs(q.x) > 1000) q.x = -Math.sign(q.x) * 999.9
-      if (Math.abs(q.z) > 1000) q.z = -Math.sign(q.z) * 999.9
+      if (q.z < shore + 9) q.z = limit
+      if (q.z > limit) q.z = shore + 9
     }
     const d = c.pos.distanceTo(p)
     if (!car && d < closest) {
@@ -117,13 +133,14 @@ export function vehicles(dt: number, worldDt: number) {
       closest = d
     }
   }
-  if (tap('KeyE')) {
+  if ((car || (available && hero.ground && p.y < 2)) && tap('KeyE')) {
     if (car) {
       leave()
       return
     }
     if (available && p.y < 2) {
       door.copy(p)
+      hero.jumpHold = undefined
       car = available
       car.parked = true
       transition = 0.33
@@ -142,8 +159,9 @@ export function vehicles(dt: number, worldDt: number) {
     hand = down('Space'),
     steer = axis('KeyD', 'KeyA')
   const brake = gas * driveSpeed < 0
-  driveSpeed += gas * dt * (brake ? 32 : 17)
-  driveSpeed = clamp(driveSpeed, -14, 48) * Math.exp(-dt * (hand ? 1.55 : gas ? 0.08 : 0.6))
+  driveSpeed += gas * dt * (brake ? 32 : c === nightjar ? 25 : 17)
+  driveSpeed =
+    clamp(driveSpeed, -14, c === nightjar ? 58 : 48) * Math.exp(-dt * (hand ? 1.55 : gas ? 0.08 : 0.6))
   c.steer = damp(c.steer, steer, 9, dt)
   c.yaw += c.steer * clamp(driveSpeed * 0.28, -1, 1) * dt * (hand ? 3.5 : 2.35 - 0.024 * Math.abs(driveSpeed))
   c.drift = damp(c.drift, hand ? c.steer * 0.76 : c.steer * 0.0018 * driveSpeed, hand ? 6 : 3.1, dt)
@@ -152,7 +170,9 @@ export function vehicles(dt: number, worldDt: number) {
     velocity = forward(c.yaw - c.drift).multiplyScalar(driveSpeed)
   const q = c.pos.clone().addScaledVector(velocity, dt)
   const blocks = nearby(q, 5)
-  if ([0, -1.23, 1.23].every((d) => clearAt(q.clone().addScaledVector(heading, d), 1.04, blocks)))
+  const radius = c === nightjar ? 1.44 : 1.04
+  const offset = c === nightjar ? 1.42 : 1.23
+  if ([0, -offset, offset].every((d) => clearAt(q.clone().addScaledVector(heading, d), radius, blocks)))
     c.pos.copy(q)
   else {
     if (Math.abs(driveSpeed) > 4) {
@@ -259,6 +279,7 @@ function piece(x: number, y: number, z: number, w: number, h: number, d: number,
   put(shapes, local.multiplyMatrices(base, transform(x, y, z, w, h, d, 0, 0, rx)), c, bri)
 }
 export function traffic(dt: number) {
+  model.root.visible = false
   shapes.count = wheels.count = hull.count = glass.count = pools.count = 0
   for (const c of cars) {
     const dist = c.pos.distanceTo(camera.position)
@@ -268,7 +289,16 @@ export function traffic(dt: number) {
       len = [3.66, 4.59, 4.64, 4.8][c.type]
     c.wheel += c.speed * dt * 2.9
     base.copy(transform(q.x, q.y, q.z, 1, 1, 1, -c.yaw, c.steer * c.speed * 0.0016))
-    if (dist < 104) {
+    if (c === nightjar) {
+      model.root.visible = true
+      model.root.position.copy(q)
+      model.root.rotation.y = -c.yaw
+      model.wheels.forEach((w) => {
+        w.rotation.order = 'YXZ'
+        w.rotation.y = w.position.z < 0 ? -0.3 * c.steer : 0
+        w.rotation.x = -c.wheel * 0.66
+      })
+    } else if (dist < 104) {
       put(hull, local.multiplyMatrices(base, transform(0, 0.6, 0, 2, 0.67, len)), c.color, 0.68)
       put(
         glass,
@@ -301,6 +331,7 @@ export function traffic(dt: number) {
         )
       }
     }
+    if (c === nightjar) continue
     piece(0, 0.69, -len * 0.5, 1.81, 0.155, 0.09, 0xbaf5ff, 3.8)
     piece(0, 0.64, len * 0.5, 1.93, 0.36, 0.065, 0x080f1c)
     piece(
