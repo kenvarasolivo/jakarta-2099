@@ -1,6 +1,6 @@
 import './style.css'
 import './hud.css'
-import { trails } from './trails'
+import { trails, sampleBlade } from './trails'
 import { camera, clock, V, clamp } from './math'
 import { buildCity, arena, landmark, start, roofs, patrols, spawn, nearby } from './world'
 import { cull } from './materials'
@@ -173,11 +173,15 @@ function step(dt: number) {
   vehicles(dt, wt)
   if (!car) movePlayer(dt)
   combat(dt, wt)
+  if (hero.attack > 0 && !car) {
+    pose(dt)
+    sampleBlade()
+  }
   taps.clear()
 }
 function draw(dt: number) {
   if (mode === 'game') {
-    pose(dt)
+    if (hero.attack <= 0 || car) pose(dt)
     follow(dt)
     doorPose()
     display()

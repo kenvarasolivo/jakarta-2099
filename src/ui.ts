@@ -1,6 +1,7 @@
+import { drawCoast } from './geography'
 import { camera, clock, canvas, V, TAU } from './math'
 import { hero, p, view, target, hook, area, cooldowns } from './player'
-import { car, available, cars } from './vehicles'
+import { nightjar, car, available, cars } from './vehicles'
 import { bots, locked, radarPatrols } from './combat'
 import { settings, resize } from './render'
 import { cast, district, names } from './world'
@@ -14,11 +15,14 @@ const controls = [
     'W A S D|Move',
     'Mouse • Wheel|Look • Zoom',
     'Shift|Sprint • Wall run',
+    'Hold Space / E|Charge jump, release to launch',
     'Space|Jump • Double jump',
     'Hold Space|Climb a wall',
     'W S • A D|Climb • Shimmy',
     'Ctrl|Slide • Dive • Descend',
     'C / Alt|Dodge',
+    'Shift|Glide in air or at rest / fold',
+    'W S / A D|Speed / turn in flight',
     'Q|Pull • Cancel pull',
     'Hold RMB|Swing • Wheel reels cable',
   ],
@@ -28,15 +32,17 @@ const controls = [
     'R • F|Heavy attack • Parry',
     'MMB|Lock target',
     '1|Phantom Dash',
+    'X|Chain Lightning',
     '2|EMP Pulse',
     '3|Temporal Focus',
-    '4|Meteor Strike in air',
+    'E|Meteor Strike in air',
   ],
   [
     'Driving & camera',
     'E|Enter • Exit car',
     'W S • A D|Throttle • Steer',
     'Space|Handbrake',
+    'LMB|Nightjar autocannons',
     'H|Toggle HUD',
     'Esc|Pause • Resume',
     'P|Toggle photo mode',
@@ -130,8 +136,8 @@ hud.innerHTML = `
 <div id="health"><b>+</b><div><span id="hp"></span></div><strong id="points"></strong></div>
 <div id="region"></div><div id="alt"></div>
 <div id="aim"></div><div id="anchor"></div>
-<div id="skills">${['DASH', 'EMP', 'FOCUS', 'METEOR'].map((a, i) => '<div><kbd>' + (i + 1) + '</kbd><span>' + a + '</span><u></u></div>').join('')}</div>
-<div id="notice"></div><div id="guide"><b>WASD</b> Move &nbsp; <b>SPACE</b> Jump / climb &nbsp; <b>Q</b> Pull &nbsp; <b>RMB</b> Swing &nbsp; <b>LMB</b> Strike &nbsp; <b>G</b> Dismiss</div>
+<div id="skills">${[['1', 'DASH'], ['2', 'EMP'], ['3', 'FOCUS'], ['E', 'METEOR'], ['X', 'SHOCK']].map(([key, name]) => '<div><kbd>' + key + '</kbd><span>' + name + '</span><u></u></div>').join('')}</div>
+<div id="notice"></div><div id="guide"><b>WASD</b> Move &nbsp; <b>SPACE</b> Jump / climb &nbsp; <b>Q</b> Pull &nbsp; <b>RMB</b> Swing &nbsp; <b>SHIFT</b> Glide &nbsp; <b>X</b> Shock &nbsp; <b>LMB</b> Strike &nbsp; <b>G</b> Dismiss</div>
 <div id="speed"></div><div id="markers"></div>`
 const map = canvas(300, 300)
 hud.append(map.canvas)
@@ -193,6 +199,7 @@ function radar() {
   c.translate(150, 150)
   c.rotate(-view.yaw)
   c.translate(-p.x, -p.z)
+  drawCoast(c)
   for (const b of area)
     if (b.roof) {
       c.fillStyle = b.h > p.y ? '#385976' : '#203b56'
@@ -224,7 +231,8 @@ export function display() {
   }
   el('region').style.opacity = timer < clock.value ? '0' : '1'
   radar()
-  el('guide').hidden = !guide
+  el('guide').hidden = !guide || hero.glide || !!car
+  el('notice').classList.toggle('driving', !!car)
   el('hp').style.width = hero.hp + '%'
   el('points').textContent = Math.ceil(hero.hp).toString()
   el('alt').textContent = Math.round(p.y) + ' M  /  ' + names[d].toUpperCase()
@@ -236,16 +244,22 @@ export function display() {
   })
   el('speed').textContent = car ? Math.round(Math.abs(car.speed) * 3.6) + ' KM/H' : ''
   el('notice').textContent = car
-    ? 'E   EXIT VEHICLE'
-    : available
-      ? 'E   DRIVE'
-      : hook?.swing
-        ? 'WHEEL   REEL'
-        : hero.mode === 'climb'
-          ? 'W / S   CLIMB      SPACE   LEAP'
-          : hero.slow > 0
-            ? 'TEMPORAL FOCUS'
-            : ''
+    ? car === nightjar
+      ? 'NIGHTJAR     HOLD LMB   FIRE     E   EXIT'
+      : 'E   EXIT VEHICLE'
+    : hero.jumpHold && hero.jumpCharge >= (hero.jumpHold.key === 'Space' ? 0.01 : 0.15)
+      ? `JUMP   ${Math.round(hero.jumpCharge * 100)}%     RELEASE ${hero.jumpHold.key === 'Space' ? 'SPACE' : 'E'} TO LAUNCH`
+      : hero.glide
+        ? 'W / S   SPEED     A / D   TURN     CTRL   DIVE     SHIFT   FOLD'
+        : available && hero.ground && p.y < 2
+          ? 'E   DRIVE'
+          : hook?.swing
+            ? 'CTRL / WHEEL   REEL     SHIFT   GLIDE'
+            : hero.mode === 'climb'
+              ? 'W / S   CLIMB      SPACE   LEAP'
+              : hero.slow > 0
+                ? 'TEMPORAL FOCUS'
+                : ''
   el('aim').hidden = !!car
   const a = hook || target
   if (a && !car) project(el('anchor'), a.point)
@@ -253,11 +267,12 @@ export function display() {
   let i = 0
   for (const b of bots)
     if (b.slot >= 0 && b.pos.distanceTo(p) < 30 && !car) {
-      const marker = b.pos.clone().add(new V(0, [0, 2.35, 2.85, 0.9][b.type], 0))
+      const marker = b.pos.clone().add(new V(0, [0, 2.35, 2.85, 0.9, 2.45][b.type], 0))
       const delta = marker.clone().sub(camera.position)
       if (cast(camera.position, delta.clone().normalize(), delta.length(), area).target) continue
       const m = markers[i++]
       project(m, marker)
+      m.dataset.attack = b.pattern.name
       m.style.setProperty('--life', (100 * b.hp) / b.max + '%')
       m.className =
         b.wind > 0 ? 'danger' : b.stun > 0.4 ? 'stunned' : b.stun > 0 ? 'hit' : locked === b ? 'locked' : ''

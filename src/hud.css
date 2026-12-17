@@ -165,6 +165,9 @@ kbd {
   transform: translateX(-50%);
   white-space: nowrap;
 }
+#notice.driving {
+  bottom: 3%;
+}
 #guide {
   bottom: 15%;
   font-size: 12px;
@@ -216,12 +219,17 @@ kbd {
   color: var(--accent);
 }
 #markers .danger:after {
-  content: '!';
-  font-size: 26px;
+  content: attr(data-attack);
+  font:
+    bold 14px 'Chakra Petch',
+    sans-serif;
+  letter-spacing: 1px;
+  padding: 1px 5px;
+  background: #210916e6;
   color: #ffbe47;
 }
 #markers .stunned:after {
-  content: 'EMP';
+  content: 'STUN';
   color: var(--ice);
 }
 #markers .locked:after {
